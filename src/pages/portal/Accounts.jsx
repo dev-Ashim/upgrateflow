@@ -10,6 +10,7 @@ import { num, plural } from '../../utils/format';
 import AccountDrawer from '../../components/accounts/AccountDrawer';
 import ConnectWizard from '../../components/accounts/ConnectWizard';
 import { Confirm, Empty, Menu, Overlay, PageHead, Pill, PlatformLogo, SearchBox, Select, Sim, platformOptions } from '../../components/ui';
+import { Paged } from '../../components/table/DataTable';
 
 function ReconnectDialog({ account, onClose }) {
   const { reconnect } = useApp();
@@ -19,7 +20,7 @@ function ReconnectDialog({ account, onClose }) {
     setTimeout(() => { reconnect(account); onClose(); }, 1200);
   };
   return (
-    <Overlay kind="dialog" title={`Reconnect ${account.name}`} subtitle={<Sim>Simulated connection</Sim>} onClose={busy ? () => {} : onClose} footer={<>
+    <Overlay size="sm" title={`Reconnect ${account.name}`} subtitle={<Sim>Simulated connection</Sim>} onClose={busy ? () => {} : onClose} footer={<>
       <button className="btn btn-secondary" disabled={busy} onClick={onClose}>Cancel</button>
       <button className="btn btn-primary" disabled={busy} onClick={go}>{busy ? <Loader2 size={15} className="spin" /> : null}{busy ? 'Reconnecting' : 'Allow demo access'}</button>
     </>}>
@@ -35,7 +36,7 @@ export default function Accounts() {
 }
 
 function AccountsPage({ params }) {
-  const { db, scoped, orgName, sync, syncing, disconnect, allLeads } = useApp();
+  const { db, scoped, orgName, sync, syncing, disconnect, allLeads, can } = useApp();
   const navigate = useNavigate();
   const [platform, setPlatform] = useState('all');
   const [status, setStatus] = useState(params.get('status') || 'all');
@@ -49,7 +50,8 @@ function AccountsPage({ params }) {
   const { accounts } = scoped;
   const rows = accounts.filter(a => (platform === 'all' || a.platform === platform) && (status === 'all' || a.status === status) && a.name.toLowerCase().includes(q.trim().toLowerCase()));
   const problems = accounts.filter(a => a.status === 'expired' || a.status === 'error');
-  const open = db.accounts.find(a => a.id === openId);
+  const open = scoped.accounts.find(a => a.id === openId);
+  const platforms = PLATFORM_KEYS.filter(k => db.connectors[k]?.enabled !== false);
   const syncAny = Object.keys(syncing).length > 0;
   const clear = () => { setPlatform('all'); setStatus('all'); setQ(''); };
 
@@ -57,7 +59,7 @@ function AccountsPage({ params }) {
     <div className="row" style={{ justifyContent: 'flex-end' }}>
       {a.status === 'active'
         ? <button className="btn btn-secondary btn-sm" disabled={syncing[a.id]} onClick={() => sync([a.id])}>{syncing[a.id] ? <Loader2 size={14} className="spin" /> : <RefreshCw size={14} />}{syncing[a.id] ? 'Syncing' : 'Sync now'}</button>
-        : <button className="btn btn-primary btn-sm" onClick={() => setFix(a)}>Reconnect</button>}
+        : can('accounts.connect') ? <button className="btn btn-primary btn-sm" onClick={() => setFix(a)}>Reconnect</button> : null}
       <button className="btn btn-ghost btn-sm" onClick={() => setOpenId(a.id)}>Details</button>
     </div>
   );
@@ -66,12 +68,12 @@ function AccountsPage({ params }) {
     <>
       <PageHead title="Connected accounts" text="Connect as many advertising accounts as you need and see which ones are bringing in leads.">
         <button className="btn btn-secondary" disabled={syncAny} onClick={() => sync(accounts.map(a => a.id))}>{syncAny ? <Loader2 size={15} className="spin" /> : <RefreshCw size={15} />}Sync all</button>
-        <Menu width={230} trigger={p => <button className="btn btn-primary" {...p}><Plus size={16} />Connect account</button>}>
-          {close => PLATFORM_KEYS.map(k => <button key={k} className="pop-item" onClick={() => { close(); setWizard(k); }}><PlatformLogo platform={k} size={20} />{PLATFORMS[k].name}</button>)}
-        </Menu>
+        {can('accounts.connect') ? <Menu width={230} trigger={p => <button className="btn btn-primary" {...p}><Plus size={16} />Connect account</button>}>
+          {close => platforms.map(k => <button key={k} className="pop-item" onClick={() => { close(); setWizard(k); }}><PlatformLogo platform={k} size={20} />{PLATFORMS[k].name}</button>)}
+        </Menu> : null}
       </PageHead>
 
-      {problems.length ? (
+      {problems.length && can('accounts.connect') ? (
         <div className="banner t-warning"><AlertTriangle size={18} /><span className="grow"><b>{plural(problems.length, 'account needs', 'accounts need')} to be reconnected.</b> New leads from {problems.length === 1 ? 'it' : 'them'} are not being collected.</span><button className="btn btn-secondary btn-sm" onClick={() => setFix(problems[0])}>Reconnect {problems[0].name}</button></div>
       ) : null}
 
@@ -83,7 +85,7 @@ function AccountsPage({ params }) {
             <div key={k} className="panel plat-card">
               <div className="row" style={{ gap: 12 }}><PlatformLogo platform={k} size={34} /><div className="grow"><h2 style={{ fontSize: 16 }}>{PLATFORMS[k].name}</h2><div className="muted small">{plural(list.length, 'connected account')}</div></div>
                 <span className={`pill ${!list.length ? 't-neutral' : bad ? 't-warning' : 't-success'}`}>{!list.length ? 'Not connected' : bad ? `${bad} need attention` : 'All working'}</span></div>
-              <div className="row"><button className="btn btn-primary btn-sm" onClick={() => setWizard(k)}><Plus size={14} />Connect account</button><button className="btn btn-secondary btn-sm" disabled={!list.length} onClick={() => { setPlatform(k); document.getElementById('account-list')?.scrollIntoView({ behavior: 'smooth' }); }}>Manage accounts</button></div>
+              <div className="row">{can('accounts.connect') ? <button className="btn btn-primary btn-sm" disabled={!platforms.includes(k)} title={platforms.includes(k) ? undefined : 'Turned off by UpgrateFlow'} onClick={() => setWizard(k)}><Plus size={14} />Connect account</button> : null}<button className="btn btn-secondary btn-sm" disabled={!list.length} onClick={() => { setPlatform(k); document.getElementById('account-list')?.scrollIntoView({ behavior: 'smooth' }); }}>Manage accounts</button></div>
             </div>
           );
         })}
@@ -97,9 +99,9 @@ function AccountsPage({ params }) {
           <span className="muted small" style={{ marginLeft: 'auto' }}>{plural(rows.length, 'account')}</span>
         </div>
         {!rows.length ? <Empty title="No accounts found" text={accounts.length ? 'Try a different search or filter.' : 'Connect an account to start collecting leads.'}>{accounts.length ? <button className="btn btn-secondary" onClick={clear}>Clear filters</button> : null}</Empty> : <>
-          <div className="tbl-wrap only-d"><table className="tbl">
+          <Paged rows={rows} noun="accounts">{page => (<div className="tbl-wrap only-d"><table className="tbl">
             <thead><tr><th>Account</th><th>Organization</th><th>Status</th><th>Last sync</th><th className="r">Today</th><th className="r">Yesterday</th><th className="r">Total</th><th /><th /></tr></thead>
-            <tbody>{rows.map(a => {
+            <tbody>{page.map(a => {
               const s = stats[a.id] || { today: 0, yesterday: 0, total: 0 };
               return <tr key={a.id}>
                 <td><span className="row"><PlatformLogo platform={a.platform} size={20} /><span className="clip strong" title={a.name}>{a.name}</span></span></td><td>{orgName(a.orgId)}</td>
@@ -108,12 +110,12 @@ function AccountsPage({ params }) {
                 <td style={{ overflow: 'visible' }}><Menu floating width={190} trigger={p => <button className="ibtn" aria-label={`More actions for ${a.name}`} {...p}><MoreHorizontal size={17} /></button>}>{close => <>
                   <button className="pop-item" onClick={() => navigate(`/sources?account=${a.id}`)}>View lead sources</button>
                   <button className="pop-item" onClick={() => navigate(`/leads?account=${a.id}`)}>View leads</button>
-                  <button className="pop-item" onClick={() => { close(); setFix(a); }}>Reconnect</button>
-                  {a.status !== 'inactive' ? <button className="pop-item danger" onClick={() => { close(); setDrop(a); }}>Disconnect</button> : null}
+                  {can('accounts.connect') ? <button className="pop-item" onClick={() => { close(); setFix(a); }}>Reconnect</button> : null}
+                  {a.status !== 'inactive' && can('accounts.disconnect') ? <button className="pop-item danger" onClick={() => { close(); setDrop(a); }}>Disconnect</button> : null}
                 </>}</Menu></td>
               </tr>;
             })}</tbody>
-          </table></div>
+          </table></div>)}</Paged>
           <div className="only-m">{rows.map(a => {
             const s = stats[a.id] || { today: 0, yesterday: 0, total: 0 };
             return <div key={a.id} className="lead-item" style={{ flexDirection: 'column' }}>
