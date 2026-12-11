@@ -59,7 +59,7 @@ export function ColumnChart({ buckets, height = 220, stacked = true, every = 1, 
 }
 
 /** Line for a trend over time. points: [{ key, label, title, value }]. */
-export function LineChart({ points, height = 200, label, partial }) {
+export function LineChart({ points, height = 200, label, partial, unit = 'Leads', format = num }) {
   const [hover, setHover] = useState(null);
   const max = niceMax(Math.max(...points.map(p => p.value), 1));
   const ticks = [max, max * 0.75, max * 0.5, max * 0.25, 0];
@@ -72,7 +72,7 @@ export function LineChart({ points, height = 200, label, partial }) {
   const shown = hover ?? last;
   return (
     <div className="cc" style={{ height }} role="img" aria-label={`${label}: ${points.map(p => `${p.label} ${p.value}`).join(', ')}`}>
-      <div className="cc-y">{ticks.map(t => <span key={t}>{num(t)}</span>)}</div>
+      <div className="cc-y">{ticks.map(t => <span key={t}>{format(t)}</span>)}</div>
       <div className="cc-plot" onMouseLeave={() => setHover(null)}>
         <div className="cc-grid">{ticks.map(t => <i key={t} />)}</div>
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" style={{ position: 'absolute', left: 0, top: 0, width: '100%', height: 'calc(100% - 24px)', overflow: 'visible' }} aria-hidden="true">
@@ -87,7 +87,7 @@ export function LineChart({ points, height = 200, label, partial }) {
         <div className="cc-cols">
           {points.map((p, i) => <div key={p.key} className="cc-col" onMouseEnter={() => setHover(i)}><span className="cc-area" /><span className="cc-x">{p.label}</span></div>)}
         </div>
-        {hover != null ? <div className="tip" style={{ left: `${Math.min(84, Math.max(16, x(hover)))}%` }}><span className="muted">{points[hover].title}</span><div><span>Leads</span><b>{num(points[hover].value)}</b></div></div> : null}
+        {hover != null ? <div className="tip" style={{ left: `${Math.min(84, Math.max(16, x(hover)))}%` }}><span className="muted">{points[hover].title}</span><div><span>{unit}</span><b>{format(points[hover].value)}</b></div></div> : null}
       </div>
     </div>
   );
@@ -108,4 +108,64 @@ export function PlatformSplit({ counts }) {
       ))}
     </>
   );
+}
+
+/** Validated categorical order (see the dataviz palette check): green, blue, gold. */
+export const CATEGORY_COLORS = ['#0E7F5D', '#2A5FD6', '#B07A1E', '#C13C76', '#6A4AA3'];
+
+/** Single-series columns. items: [{ key, label, title, value }]. format turns a value into text. */
+export function BarChart({ items, height = 220, label, unit = 'Value', format = num, every = 1 }) {
+  const [hover, setHover] = useState(null);
+  const max = niceMax(Math.max(...items.map(b => b.value), 1));
+  const ticks = [max, max * 0.75, max * 0.5, max * 0.25, 0];
+  const tip = hover == null ? null : items[hover];
+  const left = tip ? Math.min(86, Math.max(14, ((hover + 0.5) / items.length) * 100)) : 0;
+  return (
+    <div className="cc" style={{ height }} role="group" aria-label={label}>
+      <div className="cc-y">{ticks.map(t => <span key={t}>{format(t)}</span>)}</div>
+      <div className="cc-plot">
+        <div className="cc-grid">{ticks.map(t => <i key={t} />)}</div>
+        <div className="cc-cols" onMouseLeave={() => setHover(null)}>
+          {items.map((b, i) => (
+            <button key={b.key} className="cc-col" onMouseEnter={() => setHover(i)} onFocus={() => setHover(i)} onBlur={() => setHover(null)} aria-label={`${b.title}: ${format(b.value)}`}>
+              <span className="cc-area">{b.value ? <i className="cc-bar" style={{ height: `${(b.value / max) * 100}%`, background: b.partial ? 'repeating-linear-gradient(45deg, #0E7F5D 0 4px, #5fae92 4px 7px)' : '#0E7F5D' }} /> : null}</span>
+              <span className={`cc-x ${i % 2 ? 'alt' : ''}`}>{(items.length - 1 - i) % every === 0 ? b.label : ''}</span>
+            </button>
+          ))}
+        </div>
+        {tip ? <div className="tip" style={{ left: `${left}%` }}><span className="muted">{tip.title}</span><div><span>{unit}</span><b>{format(tip.value)}</b></div></div> : null}
+      </div>
+    </div>
+  );
+}
+
+/** Parts of a whole. parts: [{ key, label, value, detail? }]; colors follow the fixed category order. */
+export function SplitBar({ parts, format = num }) {
+  const total = parts.reduce((s, p) => s + p.value, 0);
+  return (
+    <>
+      <div className="bar-split" role="img" aria-label={parts.map(p => `${p.label} ${format(p.value)}`).join(', ')}>
+        {total ? parts.filter(p => p.value).map(p => <i key={p.key} title={`${p.label}: ${format(p.value)}`} style={{ flexGrow: p.value, background: CATEGORY_COLORS[parts.indexOf(p) % CATEGORY_COLORS.length] }} />) : <i style={{ flexGrow: 1, background: 'var(--surface-alt)' }} />}
+      </div>
+      {parts.map((p, i) => (
+        <div key={p.key} className="row" style={{ padding: '9px 0', borderTop: '1px solid var(--border)', gap: 10 }}>
+          <span className="grow"><i className="sw" style={{ background: CATEGORY_COLORS[i % CATEGORY_COLORS.length] }} />{p.label}{p.detail ? <span className="muted small"> {p.detail}</span> : null}</span>
+          <span className="muted num small">{pct(p.value, total)}</span>
+          <b className="num" style={{ minWidth: 56, textAlign: 'right' }}>{format(p.value)}</b>
+        </div>
+      ))}
+    </>
+  );
+}
+
+/** Ranked horizontal meters. rows: [{ key, label, value, detail? }] */
+export function RankBars({ rows, format = num }) {
+  const top = Math.max(...rows.map(r => r.value), 1);
+  return rows.map(r => (
+    <div key={r.key} className="rank-row" title={`${r.label}: ${format(r.value)}`}>
+      <span className="clip">{r.label}</span>
+      <div className="meter"><i style={{ width: `${(r.value / top) * 100}%` }} /></div>
+      <b className="num">{format(r.value)}</b>
+    </div>
+  ));
 }

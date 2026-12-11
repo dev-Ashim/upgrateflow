@@ -9,14 +9,14 @@ import { num } from '../../utils/format';
 import { Overlay, Pill, PlatformName, Select } from '../ui';
 
 export default function AccountDrawer({ account, onClose, onReconnect, onDisconnect }) {
-  const { db, allLeads, setAccount, sync, syncing, toast } = useApp();
+  const { myOrgs, allLeads, setAccount, sync, syncing, toast, can } = useApp();
   const s = accountStats(allLeads)[account.id] || { today: 0, yesterday: 0, total: 0 };
   const busy = syncing[account.id];
   const live = account.status === 'active';
   return (
     <Overlay title={account.name} subtitle={<PlatformName platform={account.platform} />} onClose={onClose} footer={<>
-      {account.status !== 'inactive' ? <button className="btn btn-danger" style={{ marginRight: 'auto' }} onClick={() => onDisconnect(account)}>Disconnect</button> : null}
-      {live ? <button className="btn btn-primary" disabled={busy} onClick={() => sync([account.id])}>{busy ? <Loader2 size={15} className="spin" /> : <RefreshCw size={15} />}{busy ? 'Syncing' : 'Sync now'}</button> : <button className="btn btn-primary" onClick={() => onReconnect(account)}>Reconnect</button>}
+      {account.status !== 'inactive' && can('accounts.disconnect') ? <button className="btn btn-danger" style={{ marginRight: 'auto' }} onClick={() => onDisconnect(account)}>Disconnect</button> : null}
+      {live ? <button className="btn btn-primary" disabled={busy} onClick={() => sync([account.id])}>{busy ? <Loader2 size={15} className="spin" /> : <RefreshCw size={15} />}{busy ? 'Syncing' : 'Sync now'}</button> : can('accounts.connect') ? <button className="btn btn-primary" onClick={() => onReconnect(account)}>Reconnect</button> : null}
     </>}>
       <div className="sec">
         <div className="row" style={{ marginBottom: 14 }}><Pill map={ACCOUNT_STATUS} value={account.status} />{!live ? <span className="muted small">{accountIssue(account.status)}</span> : null}</div>
@@ -32,7 +32,7 @@ export default function AccountDrawer({ account, onClose, onReconnect, onDisconn
         <Link className="link" to={`/leads?account=${account.id}`}>View these leads</Link>
       </div>
       <div className="sec"><h3>Organization</h3>
-        <Select label="Organization" value={account.orgId} onChange={v => { setAccount(account.id, { orgId: v }); toast('Account moved. New leads will be filed there.'); }} options={db.organizations.map(o => [o.id, o.name])} />
+        <Select label="Organization" disabled={!can('accounts.connect')} value={account.orgId} onChange={v => { setAccount(account.id, { orgId: v }); toast('Account moved. New leads will be filed there.'); }} options={myOrgs.map(o => [o.id, o.name])} />
         <p className="muted small" style={{ marginTop: 6 }}>Leads already collected stay with the organization they came in under.</p>
       </div>
       <div className="sec"><h3>Pages and lead forms</h3>

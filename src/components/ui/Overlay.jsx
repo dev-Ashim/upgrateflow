@@ -5,8 +5,14 @@ import { X } from 'lucide-react';
 // Open overlays, newest last. Only the newest one reacts to the keyboard.
 const stack = [];
 
-/** Shared base for drawers and dialogs: closes on Escape or backdrop, keeps focus inside, returns focus after. */
-export default function Overlay({ kind = 'drawer', wide, title, subtitle, onClose, footer, children, steps }) {
+// Product rule: forms never open in a centered modal. Every overlay is a right-side drawer.
+// size: sm 400px (quick edits, confirmations, pickers), md 540px (standard forms), lg 680px (complex configuration),
+// xl 850px (multi-section builders such as automation rules).
+// Older call sites pass kind="dialog" or wide; they map onto the drawer sizes.
+const sizeOf = (size, kind, wide) => size || (wide ? 'lg' : kind === 'dialog' ? 'sm' : 'md');
+
+/** Shared base for drawers: closes on Escape or backdrop, keeps focus inside, returns focus after. */
+export default function Overlay({ kind = 'drawer', size, wide, title, subtitle, onClose, footer, children, steps }) {
   const box = useRef(null);
   const close = useRef(onClose);
   useEffect(() => { close.current = onClose; });
@@ -39,10 +45,12 @@ export default function Overlay({ kind = 'drawer', wide, title, subtitle, onClos
   }, []);
 
   return createPortal(
-    <div className={`portal ovl ${kind === 'drawer' ? 'end' : 'mid'}`} onMouseDown={e => e.target === e.currentTarget && onClose()}>
-      <div ref={box} tabIndex={-1} style={{ outline: 'none' }} role="dialog" aria-modal="true" aria-label={title} className={`${kind === 'drawer' ? 'drawer' : 'dialog'} ${wide ? 'wide' : ''}`}>
+    // Events inside a portal still bubble through the React tree: stop them so a drawer opened from a
+    // clickable table row (a status picker, an action list) never also triggers the row.
+    <div className="portal ovl end" onMouseDown={e => e.target === e.currentTarget && onClose()} onClick={e => e.stopPropagation()}>
+      <div ref={box} tabIndex={-1} style={{ outline: 'none' }} role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : undefined} className={`drawer d-${sizeOf(size, kind, wide)}`}>
         <div className="ovl-head">
-          <div className="stack"><h2>{title}</h2>{subtitle ? <div className="muted small">{subtitle}</div> : null}</div>
+          <div className="stack" style={{ minWidth: 0 }}><h2>{title}</h2>{subtitle ? <div className="muted small">{subtitle}</div> : null}</div>
           <button className="ibtn" onClick={onClose} aria-label="Close"><X size={18} /></button>
         </div>
         {steps}

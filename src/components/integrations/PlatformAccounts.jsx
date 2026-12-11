@@ -5,6 +5,7 @@ import { useApp } from '../../context/useApp';
 import { covers, transferStats } from '../../utils/transfer';
 import { num, plural } from '../../utils/format';
 import { Panel, Pill, PlatformLogo } from '../ui';
+import { Paged } from '../table/DataTable';
 
 /** Every account under each platform, with its leads and where they go. */
 export default function PlatformAccounts() {
@@ -20,16 +21,16 @@ export default function PlatformAccounts() {
         return (
           <details key={k} className="tree-acc" open={k === 'googleAds'}>
             <summary><ChevronRight size={16} className="chev" /><PlatformLogo platform={k} size={24} /><span className="stack grow" style={{ gap: 0 }}><span className="strong">{PLATFORMS[k].name}</span><span className="muted small">{plural(list.length, 'account')}</span></span><span className="small muted num">{num(sum('pending'))} pending, {num(sum('transferred'))} transferred</span></summary>
-            {list.length ? <div className="tbl-wrap"><table className="tbl">
+            {list.length ? <Paged rows={list} noun="accounts">{page => (<div className="tbl-wrap"><table className="tbl">
               <thead><tr><th>Account</th><th>Organization</th><th>Status</th><th>Sends to</th><th className="r">Pending</th><th className="r">Transferred</th></tr></thead>
-              <tbody>{list.map(a => {
+              <tbody>{page.map(a => {
                 const to = scoped.integrations.filter(i => i.enabled && covers(i, { orgId: a.orgId, accountId: a.id })).map(i => i.name).join(', ');
                 return <tr key={a.id}>
                   <td className="strong" title={a.name}>{a.name}</td><td>{orgName(a.orgId)}</td><td><Pill map={ACCOUNT_STATUS} value={a.status} /></td><td title={to} className={to ? '' : 'muted'}>{to || 'CSV only'}</td>
                   <td className="r"><Link className="link" to={`/leads?account=${a.id}&transfer=pending`}>{num(of(a.id).pending)}</Link></td><td className="r"><Link className="link" to={`/leads?account=${a.id}&transfer=transferred`}>{num(of(a.id).transferred)}</Link></td>
                 </tr>;
               })}</tbody>
-            </table></div> : null}
+            </table></div>)}</Paged> : null}
             <div style={{ padding: '10px 18px 14px' }}><button className="btn btn-secondary btn-sm" onClick={() => navigate(`/accounts?connect=${k}`)}><Plus size={14} />{list.length ? 'Add another' : 'Connect a'} {PLATFORMS[k].name} account</button></div>
           </details>
         );

@@ -3,7 +3,7 @@ import { Check, CheckCircle2, Loader2, ShieldCheck } from 'lucide-react';
 import { PLATFORMS, brand } from '../../config/brand';
 import { availableAccounts } from '../../data/mockAccounts';
 import { useApp } from '../../context/useApp';
-import { plural, uid } from '../../utils/format';
+import { plural } from '../../utils/format';
 import { Empty, Field, Overlay, PlatformLogo, Select, Sim } from '../ui';
 
 const PERMISSIONS = {
@@ -15,7 +15,7 @@ const PERMISSIONS = {
 };
 
 export default function ConnectWizard({ platform, onClose }) {
-  const { db, connectAccounts, saveOrg, scope } = useApp();
+  const { db, connectAccounts, createOrganization, scope, myOrgs } = useApp();
   const p = PLATFORMS[platform];
   const formNoun = p.formNoun || 'lead form';
   const steps = ['Authorize', 'Accounts', p.formNoun ? 'Chat links' : 'Lead forms', 'Organize'];
@@ -31,7 +31,7 @@ export default function ConnectWizard({ platform, onClose }) {
   const pool = availableAccounts.filter(a => a.platform === platform);
   const businesses = [...new Set(pool.map(a => a.business))];
   const chosen = pool.filter(a => picked.includes(a.id));
-  const defaultOrg = scope !== 'all' ? scope : 'new';
+  const defaultOrg = scope || 'new';
   const orgOf = a => orgFor[a.id] ?? defaultOrg;
   const needsNew = chosen.some(a => orgOf(a) === 'new');
   const formCount = chosen.flatMap(a => a.sources.flatMap(s => s.forms)).filter(f => !offForms.includes(f.id)).length;
@@ -46,8 +46,7 @@ export default function ConnectWizard({ platform, onClose }) {
     setTimeout(() => {
       let newId;
       if (needsNew) {
-        newId = uid('org');
-        saveOrg({ id: newId, name: newOrg.trim(), industry: 'Other', city: '', contact: '' });
+        newId = createOrganization({ name: newOrg.trim(), industry: 'Other', city: '', contact: '' }).id;
       }
       const list = chosen.map(a => ({
         ...a, orgId: orgOf(a) === 'new' ? newId : orgOf(a),
@@ -68,7 +67,7 @@ export default function ConnectWizard({ platform, onClose }) {
   </>;
 
   return (
-    <Overlay kind="dialog" wide title={`Connect ${p.name}`} subtitle={<Sim>Simulated connection</Sim>} onClose={onClose} footer={footer}
+    <Overlay size="lg" title={`Connect ${p.name}`} subtitle={<Sim>Simulated connection</Sim>} onClose={onClose} footer={footer}
       steps={done ? null : <div className="steps">{steps.map((s, i) => <span key={s} className={i <= step ? 'on' : ''}>{s}</span>)}</div>}>
       {busy ? <div className="empty" role="status"><Loader2 className="spin" size={28} /><h3>{busy}…</h3></div> : done ? (
         <div className="empty"><CheckCircle2 size={38} color="var(--success)" /><h3>{plural(done.accounts, 'account')} connected</h3><p>{done.leads} demo leads were collected. New leads from these accounts now appear in All leads.</p></div>
@@ -110,7 +109,7 @@ export default function ConnectWizard({ platform, onClose }) {
           <p className="muted" style={{ marginBottom: 16 }}>Choose which organization each account belongs to. Its leads will be filed there.</p>
           {chosen.map(a => (
             <Field key={a.id} label={a.name}>
-              <Select label={`Organization for ${a.name}`} value={orgOf(a)} onChange={v => setOrgFor({ ...orgFor, [a.id]: v })} options={[...db.organizations.map(o => [o.id, o.name]), ['new', 'New organization…']]} />
+              <Select label={`Organization for ${a.name}`} value={orgOf(a)} onChange={v => setOrgFor({ ...orgFor, [a.id]: v })} options={[...myOrgs.filter(o => o.status === 'active').map(o => [o.id, o.name]), ['new', 'New organization…']]} />
             </Field>
           ))}
           {needsNew ? <Field label="New organization name"><input className="inp" value={newOrg} onChange={e => setNewOrg(e.target.value)} placeholder="Northwind Group" /></Field> : null}
