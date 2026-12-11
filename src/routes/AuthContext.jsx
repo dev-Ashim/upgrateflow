@@ -3,21 +3,31 @@ import { createContext, useContext, useState } from 'react';
 const AuthContext = createContext(null);
 const KEY = 'upgrateflow.session';
 
-// Demo session only. It remembers that someone signed in on this browser. No password is stored.
-export function AuthProvider({ children }) {
-  const [isAuthenticated, setIsAuthenticated] = useState(() => localStorage.getItem(KEY) === '1');
+function read() {
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY));
+    return s?.userId ? s : null;
+  } catch {
+    return null;
+  }
+}
 
-  const login = () => {
-    localStorage.setItem(KEY, '1');
-    setIsAuthenticated(true);
+// Demo session only: it remembers which demo user signed in on this browser. No password is stored.
+export function AuthProvider({ children }) {
+  const [session, setSession] = useState(read);
+
+  const login = userId => {
+    const s = { userId, at: new Date().toISOString() };
+    localStorage.setItem(KEY, JSON.stringify(s));
+    setSession(s);
   };
   const logout = () => {
     localStorage.removeItem(KEY);
-    setIsAuthenticated(false);
+    setSession(null);
   };
 
   return (
-    <AuthContext.Provider value={{ isAuthenticated, login, logout }}>
+    <AuthContext.Provider value={{ session, isAuthenticated: Boolean(session), login, logout }}>
       {children}
     </AuthContext.Provider>
   );
